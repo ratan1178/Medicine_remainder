@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medicine Reminder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f7a6b'/%3E%3Crect x='24' y='10' width='16' height='40' rx='4' fill='white'/%3E%3Crect x='12' y='22' width='40' height='16' rx='4' fill='white'/%3E%3Cg transform='rotate(35 44 46)'%3E%3Crect x='32' y='40' width='24' height='12' rx='6' fill='white' stroke='%231f7a6b' stroke-width='1.5'/%3E%3Cpath d='M44 40h6a6 6 0 0 1 0 12h-6z' fill='%23c8472f'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root { --bg:#eef4f1; --ink:#17302b; --pill:#1f7a6b; --soft:#d3e6df; --alert:#c8472f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Georgia, serif; background:var(--bg); color:var(--ink); padding:20px; }
+  main { max-width:480px; margin:0 auto; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:4px; }
+  .logo { width:52px; height:52px; flex-shrink:0; }
+  h1 { font-size:1.8rem; margin:0; }
+  .sub { margin:0 0 20px; opacity:.7; }
+  .box { background:#fff; border-radius:14px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:.9rem; margin:10px 0 4px; }
+  input { width:100%; padding:10px; border:1px solid var(--soft); border-radius:8px; font-size:1rem; }
+  button { background:var(--pill); color:#fff; border:0; border-radius:8px; padding:10px 16px; font-size:1rem; cursor:pointer; }
+  button:focus-visible, input:focus-visible { outline:3px solid var(--alert); outline-offset:2px; }
+  #add { margin-top:14px; width:100%; }
+  .med { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid var(--soft); }
+  .info { flex-basis:100%; margin:8px 0 0; font-size:.85rem; background:var(--soft); padding:8px 10px; border-radius:8px; }
+  .med:last-child { border-bottom:0; }
+  .time { font-size:1.4rem; font-weight:bold; color:var(--pill); }
+  .del { background:transparent; color:var(--alert); padding:6px 10px; }
+  #alarm { display:none; background:var(--alert); color:#fff; border-radius:14px; padding:16px; margin-bottom:16px; }
+  #alarm button { background:#fff; color:var(--alert); margin-top:10px; }
+  .empty { opacity:.6; margin:0; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="14" fill="#1f7a6b"/>
+      <rect x="24" y="10" width="16" height="40" rx="4" fill="#fff"/>
+      <rect x="12" y="22" width="40" height="16" rx="4" fill="#fff"/>
+      <g transform="rotate(35 44 46)">
+        <rect x="32" y="40" width="24" height="12" rx="6" fill="#fff" stroke="#1f7a6b" stroke-width="1.5"/>
+        <path d="M44 40h6a6 6 0 0 1 0 12h-6z" fill="#c8472f"/>
+      </g>
+    </svg>
+    <h1>Medicine Reminder</h1>
+  </div>
+  <p class="sub">Add your medicines. Keep this page open to get reminders.</p>
+
+  <!-- Alarm box (hidden until it is medicine time) -->
+  <div id="alarm" role="alert"></div>
+
+  <!-- Form -->
+  <div class="box">
+    <label for="name">Medicine name</label>
+    <input id="name" placeholder="e.g. Paracetamol">
+    <label for="dose">Dose</label>
+    <input id="dose" placeholder="e.g. 1 tablet after food">
+    <label for="time">Time</label>
+    <input id="time" type="time">
+    <button id="add">Add medicine</button>
+  </div>
+
+  <!-- List -->
+  <div class="box">
+    <div id="list"></div>
+  </div>
+</main>
+
+<script>
+  // 1. DATA: an array that stores all medicines.
+  //    We save it in the browser (localStorage) so it stays after refresh.
+  let medicines = [];
+  try { medicines = JSON.parse(localStorage.getItem("medicines")) || []; } catch (e) {}
+
+  function save() {
+    try { localStorage.setItem("medicines", JSON.stringify(medicines)); } catch (e) {}
+  }
+
+  // 1b. SHORT INFO: a small list of common medicines.
+  //     You can add more lines here in the same format.
+  const INFO = {
+    "paracetamol": "Bukhar aur halke dard ke liye. Zyada dose lene se liver ko nuksan ho sakta hai.",
+    "dolo": "Paracetamol hai. Bukhar aur halke dard ke liye. Zyada dose na lein.",
+    "crocin": "Paracetamol hai. Bukhar aur halke dard ke liye. Zyada dose na lein.",
+    "ibuprofen": "Dard aur sujan ke liye. Khane ke baad lein, khaali pet acidity kar sakti hai.",
+    "azithromycin": "Antibiotic hai, bacterial infection ke liye. Doctor ke bataye din tak poora course lein.",
+    "amoxicillin": "Antibiotic hai, bacterial infection ke liye. Poora course lein.",
+    "cetirizine": "Allergy, sardi aur chheenk ke liye. Neend aa sakti hai.",
+    "pantoprazole": "Acidity aur gas ke liye. Aam taur par subah khaali pet li jaati hai.",
+    "omeprazole": "Acidity aur gas ke liye. Aam taur par subah khaali pet li jaati hai.",
+    "metformin": "Diabetes (sugar) control karne ke liye. Aam taur par khane ke saath ya baad mein li jaati hai.",
+    "amlodipine": "Blood pressure ke liye. Roz ek hi time par lein."
+  };
+
+  function getInfo(name) {
+    const n = name.toLowerCase();
+    for (const key in INFO) {
+      if (n.includes(key)) return "ℹ️ " + INFO[key];
+    }
+    return "ℹ️ Is dawai ki info abhi available nahi hai. Doctor ya pharmacist se poochhein.";
+  }
+
+  // 2. SHOW the list on screen
+  function render() {
+    const list = document.getElementById("list");
+    if (medicines.length === 0) {
+      list.innerHTML = '<p class="empty">No medicines yet. Add one above.</p>';
+      return;
+    }
+    // sort by time so the earliest is on top
+    medicines.sort((a, b) => a.time.localeCompare(b.time));
+    list.innerHTML = "";
+    medicines.forEach((m, index) => {
+      const row = document.createElement("div");
+      row.className = "med";
+      row.innerHTML =
+        "<div><strong></strong><br><span></span></div>" +
+        '<div><span class="time"></span> <button class="del">Delete</button></div>' +
+        '<p class="info"></p>';
+      row.querySelector("strong").textContent = m.name;
+      row.querySelector(".info").textContent = getInfo(m.name);
+      row.querySelector("span").textContent = m.dose;
+      row.querySelector(".time").textContent = m.time;
+      row.querySelector(".del").onclick = () => { medicines.splice(index, 1); save(); render(); };
+      list.appendChild(row);
+    });
+  }
+
+  // 3. ADD a medicine
+  document.getElementById("add").onclick = () => {
+    const name = document.getElementById("name").value.trim();
+    const dose = document.getElementById("dose").value.trim();
+    const time = document.getElementById("time").value;
+    if (!name || !time) { alert("Please enter medicine name and time."); return; }
+    medicines.push({ name, dose, time, lastShown: "" });
+    save(); render();
+    document.getElementById("name").value = "";
+    document.getElementById("dose").value = "";
+    document.getElementById("time").value = "";
+  };
+
+  // 4. REMINDER: every 20 seconds, check if any medicine time == current time
+  function speak() {
+    try {
+      const msg = new SpeechSynthesisUtterance("aapke dawai ka time ho gaya");
+      msg.lang = "hi-IN";
+      msg.rate = 0.9;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(msg);
+    } catch (e) {
+      beep(); // if voice is not supported, play the beep instead
+    }
+  }
+
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.connect(ctx.destination);
+      osc.frequency.value = 880;
+      osc.start();
+      osc.stop(ctx.currentTime + 0.6);
+    } catch (e) {}
+  }
+
+  function checkReminders() {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const mm = String(now.getMinutes()).padStart(2, "0");
+    const current = hh + ":" + mm;
+    const today = now.toDateString();
+
+    medicines.forEach(m => {
+      // show only once per day for each medicine
+      if (m.time === current && m.lastShown !== today) {
+        m.lastShown = today;
+        save();
+        const box = document.getElementById("alarm");
+        box.style.display = "block";
+        box.innerHTML = "<strong></strong><br><span></span><br><button>Taken</button>";
+        box.querySelector("strong").textContent = "Time for " + m.name;
+        box.querySelector("span").textContent = m.dose;
+        box.querySelector("button").onclick = () => { box.style.display = "none"; };
+        speak();
+      }
+    });
+  }
+
+  setInterval(checkReminders, 20000);
+
+  render();
+</script>
+</body>
+</html>
